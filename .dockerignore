@@ -1,0 +1,16 @@
+# The API image (apps/api/Dockerfile) needs only the manifests, the lockfile, the registry config, the API and the model.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+!.npmrc
+!apps/*/package.json
+!packages/*/package.json
+!scripts/*/package.json
+!apps/api
+!packages/model
+apps/api/node_modules
+apps/api/dist
+packages/model/node_modules
+packages/model/dist

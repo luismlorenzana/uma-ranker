@@ -1,0 +1,26 @@
+node_modules
+dist
+build
+*.local
+.DS_Store
+.vite
+.turbo
+*.tsbuildinfo
+*.log
+
+__pycache__/
+
+# env
+.env
+.env.*
+!.env.example
+# The app's public Firebase web config (SH2), committed as the games commit theirs: the API's guard is the security.
+!apps/web/.env.production
+
+# ORIGINAL-GAME CONTENT — never commit (docs/architecture.md §2.2)
+/content
+/content/
+**/.cache/
+
+# claude local-only settings
+.claude/settings.local.json

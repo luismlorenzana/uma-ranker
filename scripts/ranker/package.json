@@ -1,0 +1,27 @@
+{
+  "name": "@uma-ranker/scripts",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Moves the Ranker's files between this machine and its bucket, and imports the private source catalogs.",
+  "type": "module",
+  "scripts": {
+    "push": "node --import tsx src/push.ts",
+    "pull": "node --import tsx src/pull.ts",
+    "plan": "node --import tsx src/plan.ts",
+    "quest-portraits": "node --import tsx src/quest-portraits.ts",
+    "import": "node --import tsx src/tier-import.ts",
+    "lint": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@luismlorenzana/uma-data": "1.12.0",
+    "@uma-ranker/model": "workspace:*",
+    "sharp": "^0.34.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "tsx": "^4.20.6",
+    "typescript": "~5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

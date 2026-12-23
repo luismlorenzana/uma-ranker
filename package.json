@@ -1,0 +1,36 @@
+{
+  "name": "uma-ranker",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Uma Ranker: the five boards, their relationships and parties, and the shared enemy roster.",
+  "packageManager": "pnpm@10.33.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "test": "pnpm test:rules && turbo run test",
+    "test:ci": "pnpm test:rules && turbo run test --concurrency=1",
+    "test:rules": "node --test scripts/check-private-content.test.mjs scripts/check-hosting-site.test.mjs scripts/storage/cloud.test.mjs",
+    "dev:api": "pnpm --filter @uma-ranker/api dev",
+    "dev:web": "pnpm --filter @uma-ranker/web dev",
+    "preview": "pnpm turbo run build --filter=@uma-ranker/api... && node scripts/ranker/local-preview.mjs",
+    "ranker:push": "pnpm --filter @uma-ranker/scripts run push",
+    "ranker:push-crossovers": "pnpm --filter @uma-ranker/scripts exec node publish-crossovers.mjs",
+    "ranker:pull": "pnpm --filter @uma-ranker/scripts run pull",
+    "ranker:plan": "pnpm --filter @uma-ranker/scripts run plan",
+    "ranker:quest-portraits": "pnpm --filter @uma-ranker/scripts run quest-portraits",
+    "tiers:import": "pnpm --filter @uma-ranker/scripts run import",
+    "app:icons": "pnpm --filter @uma-ranker/web icons"
+  },
+  "devDependencies": {
+    "turbo": "^2.10.13"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "sharp"
+    ]
+  }
+}

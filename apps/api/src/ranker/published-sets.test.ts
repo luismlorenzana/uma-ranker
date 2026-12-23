@@ -1,0 +1,232 @@
+import { buildMemoryRelease, syntheticMasterData } from '@luismlorenzana/uma-data/testing'
+import type { FileSource } from '@luismlorenzana/uma-server/content'
+import { emptyProfiles, type UmaProfiles } from '@uma-ranker/model'
+import { describe, expect, it } from 'vitest'
+import { artIdentityByName } from './art-identity'
+import { CatalogService, releaseSource } from './catalog.service'
+import { portraitRecipe, profilePictures, universes } from './published-sets'
+
+// Invented records only: uma-data's synthetic release, with a second, invented outfit for character 9001.
+const data = () => { const d = syntheticMasterData(); d.outfits = [...d.outfits, { ...d.outfits[0]!, id: 900102, variant: 'summer' }]; return d }
+const files = (objects: ReadonlyMap<string, Uint8Array>): FileSource => ({ read: async (path) => objects.get(path) ?? null })
+const json = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
+/** The name lookup the API builds: the release's names, then the sisters in the profiles. */
+async function lookup(objects: ReadonlyMap<string, Uint8Array>, profiles: UmaProfiles = emptyProfiles()) {
+  const { names, catalog } = await new CatalogService(releaseSource(files(objects)), { read: async () => null, write: async () => null, list: async () => [] }).get()
+  return artIdentityByName(names, catalog, profiles)
+}
+
+describe('the universe looks (CA4)', () => {
+  // The app's `art/` folder as a map; invented looks of an invented rider, never a picture.
+  const store = (objects: ReadonlyMap<string, Uint8Array>) => ({
+    read: async (path: string) => { const bytes = objects.get(path); return bytes ? { bytes, generation: '1' } : null },
+    list: async (prefix: string) => [...objects.keys()].filter((p) => p.startsWith(`${prefix}/`)).sort(),
+  })
+  const HASH = 'ab'.repeat(32), OTHER = 'cd'.repeat(32)
+  const look = (id: string, sha256: string, extra: Record<string, unknown> = {}) => ({
+    id, character: 'Rider One', outfit: id.replace('rider-one-', ''), title: 'A look', path: `images/${id}.${sha256.slice(0, 16)}.png`, bytes: 1200, sha256, width: 64, height: 96,
+    approvedOn: '2026-01-02', publishedAt: '2026-01-03T10:00:00.000Z', ...extra,
+  })
+  const index = (universe: string, looks: unknown[], extra: Record<string, unknown> = {}) =>
+    json({ schemaVersion: 1, kind: 'universe-art', universe, title: 'Sky City', style: 'Invented Style', revision: 2, publishedAt: '2026-01-03T10:00:00.000Z', looks, ...extra })
+  const nobody = () => null
+
+  it('keeps one shared duo image with outfit-aware participants and refuses a member who is not a character', async () => {
+    const members = [
+      { id: '9001', name: 'Rider One', role: 'character' },
+      { id: 's900102', name: 'Sister One', role: 'character' },
+    ]
+    const shared = { ...look('duo-farm-shared', HASH), kind: 'splash', category: 'duo-splash', duo: { id: 'farm-shared', members } }
+    const objects = new Map<string, Uint8Array>([['universes/farm-life/index.json', index('farm-life', [shared])]])
+    const identity = (name: string) => name === 'Sister One' ? { characterId: 9001, outfitId: 900102 } : 9001
+    const farm = (await universes(store(objects), identity))[0]!
+    expect(farm.looks).toHaveLength(1)
+    expect(farm.looks[0]!.category).toBe('duo-splash')
+    expect(farm.looks[0]!.duo?.members.map(member => [member.characterId, member.outfitId])).toEqual([[9001, undefined], [9001, 900102]])
+    objects.set('universes/cyberpunk/index.json', index('cyberpunk', [{ ...shared, duo: { id: 'cyberpunk-shared', members: [members[0], { ...members[1], role: 'boss-ally' }] } }]))
+    // Every member of a duo is a character: a retired role is refused (UC60).
+    expect((await universes(store(objects), identity)).find(universe => universe.id === 'cyberpunk')).toBeUndefined()
+    objects.set('universes/farm-life/index.json', index('farm-life', [{ ...shared, duo: { id: 'invalid', members: [members[0]] } }]))
+    expect((await universes(store(objects), identity)).find(universe => universe.id === 'farm-life')).toBeUndefined()
+  })
+
+  it('lists each published universe by name with its looks in the index’s order, each at her pack path', async () => {
+    const objects = new Map<string, Uint8Array>([
+      ['universes/sky-city/index.json', index('sky-city', [look('rider-one-street', HASH), look('rider-one-pilot', OTHER)])],
+      ['universes/old-road/index.json', index('old-road', [look('rider-one-villager', HASH)], { title: 'Old Road', style: null, revision: null })],
+      [`universes/sky-city/images/rider-one-street.${HASH.slice(0, 16)}.png`, json('not an index')],
+    ])
+    const all = await universes(store(objects), (name) => (name === 'Rider One' ? 9001 : null))
+    expect(all.map((u) => [u.id, u.title, u.style, u.revision, u.looks.length])).toEqual([['old-road', 'Old Road', null, null, 1], ['sky-city', 'Sky City', 'Invented Style', 2, 2]])
+    expect(all[1]!.looks[0]).toEqual({
+      id: 'rider-one-street', kind: 'look', character: 'Rider One', characterId: 9001, outfit: 'street', title: 'A look', path: `universes/sky-city/images/rider-one-street.${HASH.slice(0, 16)}.png`,
+      bytes: 1200, sha256: HASH, width: 64, height: 96, approvedOn: '2026-01-02', publishedAt: '2026-01-03T10:00:00.000Z',
+    })
+    expect(all[1]!.looks.map((l) => l.id)).toEqual(['rider-one-street', 'rider-one-pilot'])
+    // A splash illustration keeps its kind (P175).
+    const withSplash = new Map(objects)
+    withSplash.set('universes/sky-city/index.json', index('sky-city', [look('rider-one-street', HASH), { ...look('rider-one-splash-meeting', OTHER), kind: 'splash' }]))
+    expect((await universes(store(withSplash), () => 9001)).find((u) => u.id === 'sky-city')!.looks.map((l) => [l.id, l.kind])).toEqual([['rider-one-street', 'look'], ['rider-one-splash-meeting', 'splash']])
+    withSplash.set('universes/farm-life/index.json', index('farm-life', [
+      { ...look('rider-one-idle', HASH), category: 'character-sprites' },
+      { ...look('rider-one-extra', HASH), category: 'pajama-outfits' },
+      { ...look('rider-one-evening', OTHER), kind: 'splash', category: 'wedding-anniversary-splash' },
+      look('rider-one-pajamas', HASH, { outfit: 'pajamas' }),
+      look('rider-one-splash-pajamas-bedroom-recline', OTHER, { outfit: 'pajamas', kind: 'splash' }),
+    ]))
+    const extra = (await universes(store(withSplash), () => 9001)).find((u) => u.id === 'farm-life')!
+    expect(extra.looks.map(({ category, kind }) => [category, kind])).toEqual([
+      ['character-sprites', 'look'],
+      [undefined, 'look'], [undefined, 'splash'],
+    ])
+    withSplash.set('universes/cyberpunk/index.json', index('cyberpunk', [
+      { ...look('rider-one-weapon', HASH), category: 'weapons' },
+      { ...look('rider-one-idle', OTHER), category: 'combat-sprites' },
+      look('rider-one-helmeted-body-armor', HASH, { outfit: 'helmeted-body-armor' }),
+    ]))
+    const combat = (await universes(store(withSplash), () => 9001)).find((u) => u.id === 'cyberpunk')!
+    expect(combat.looks.map(({ category }) => category)).toEqual(['weapons', 'combat-sprites'])
+  })
+
+  it('excludes every RPG and Quest gallery world while retaining Farm and Cyberpunk', async () => {
+    const ids = ['rpg', 'uma-rpg', 'quest', 'uma-quest', 'high-fantasy', 'farm-life', 'cyberpunk']
+    const objects = new Map(ids.map(id => [`universes/${id}/index.json`, index(id, [look('rider-one-street', HASH)])]))
+    expect((await universes(store(objects), () => 9001)).map(world => world.id)).toEqual(['cyberpunk', 'farm-life'])
+  })
+
+  it('drops a look whose entry isn’t a hash-named PNG of its own, another universe’s index, and a damaged file', async () => {
+    const objects = new Map<string, Uint8Array>([
+      ['universes/sky-city/index.json', index('sky-city', [
+        look('rider-one-street', HASH), look('rider-one-wrong-hash', HASH, { path: `images/rider-one-wrong-hash.${OTHER.slice(0, 16)}.png` }), look('rider-one-outside', HASH, { path: '../../ranker/profiles.json' }),
+        look('rider-one-no-size', HASH, { width: 0 }), look('Rider One', HASH), 'words', null,
+      ])],
+      ['universes/copied/index.json', index('sky-city', [look('rider-one-street', HASH)])],
+      ['universes/broken/index.json', new TextEncoder().encode('{ not json')],
+      ['universes/empty/index.json', index('empty', [])],
+      ['universes/Not-A-Name/index.json', index('Not-A-Name', [look('rider-one-street', HASH)])],
+    ])
+    const all = await universes(store(objects), nobody)
+    expect(all.map((u) => [u.id, u.looks.map((l) => l.id)])).toEqual([['sky-city', ['rider-one-street']]])
+    expect(all[0]!.looks[0]!.characterId).toBeNull()
+    expect(await universes(store(new Map()), nobody)).toEqual([])
+  })
+
+  it('finds her character by any of her master data names, however the author wrote it', async () => {
+    const d = data(); d.characters[0]!.name = { ...d.characters[0]!.name, en: 'Rider One', global: 'Rider One (Global)' }
+    const release = await buildMemoryRelease(d)
+    const byName = await lookup(release.objects)
+    expect([byName('Rider One'), byName('rider-one'), byName('RIDER ONE (global)'), byName('Rider Two'), byName('')]).toEqual([{ characterId: 9001 }, { characterId: 9001 }, { characterId: 9001 }, null, null])
+  })
+
+  it('resolves published sister names from fresh Ranker profiles without taking the original character’s art', async () => {
+    const d = data(); d.characters[0]!.name = { ...d.characters[0]!.name, en: 'Rider One', global: 'Rider One (Global)' }
+    const release = await buildMemoryRelease(d)
+    expect((await lookup(release.objects))('Sister One')).toBeNull()
+    const sister = { outfitId: 900102, characterId: 9001, name: 'Sister One', relation: 'twin', age: 'an invented age', profile: 'Invented.' }
+    const resolver = await lookup(release.objects, { ...emptyProfiles(), sisters: [sister] })
+    expect(resolver('rider-one')).toEqual({ characterId: 9001 })
+    expect(resolver('SISTER-ONE')).toEqual({ characterId: 9001, outfitId: 900102 })
+    const published = new Map([['universes/sky-city/index.json', index('sky-city', [
+      look('rider-one-street', HASH), look('sister-one-street', OTHER, { character: 'Sister One' }),
+    ])]])
+    const world = (await universes(store(published), resolver))[0]!
+    expect(world.looks.map(({ characterId, outfitId }) => [characterId, outfitId])).toEqual([[9001, undefined], [9001, 900102]])
+    const fresh = await lookup(release.objects, { ...emptyProfiles(), sisters: [{ ...sister, name: 'Sister Renamed' }] })
+    expect(fresh('Sister One')).toBeNull()
+    expect(fresh('Sister Renamed')).toEqual({ characterId: 9001, outfitId: 900102 })
+  })
+
+})
+
+describe('the dialogue portraits as pieces (CA5)', () => {
+  // The app's `art/` folder as a map; an invented recipe for invented riders, never a picture.
+  const store = (objects: ReadonlyMap<string, Uint8Array>) => ({
+    read: async (path: string) => { const bytes = objects.get(path); return bytes ? { bytes, generation: '1' } : null },
+    list: async (prefix: string) => [...objects.keys()].filter((p) => p.startsWith(`${prefix}/`)).sort(),
+  })
+  const A = 'ab'.repeat(32), B = 'cd'.repeat(32), C = 'ef'.repeat(32)
+  const recipe = (universe: string, extra: Record<string, unknown> = {}) => json({
+    schemaVersion: 1, kind: 'universe-portraits', universe, revision: 1, approvedOn: '2026-01-02', publishedAt: '2026-01-03T10:00:00.000Z',
+    size: { width: 60, height: 80 }, faceSize: { width: 24, height: 24 }, blend: 'Invented blend words.',
+    characters: [{ id: 'rider-one', name: 'Rider One' }], outfits: ['street'], expressions: ['neutral', 'happy'],
+    bases: [{ id: 'rider-one-street', character: 'rider-one', outfit: 'street', path: `bases/rider-one-street.${A.slice(0, 16)}.png`, bytes: 900, sha256: A, width: 60, height: 80 }],
+    faces: [
+      { id: 'rider-one-happy', character: 'rider-one', expression: 'happy', path: `faces/rider-one-happy.${B.slice(0, 16)}.png`, bytes: 90, sha256: B, width: 24, height: 24 },
+      { id: 'rider-one-sad', character: 'rider-one', expression: 'sad', path: `faces/rider-one-sad.${B.slice(0, 16)}.png`, bytes: 90, sha256: C, width: 24, height: 24 },
+      { id: 'rider-one-lost', character: 'nobody', expression: 'lost', path: `faces/rider-one-lost.${C.slice(0, 16)}.png`, bytes: 90, sha256: C, width: 24, height: 24 },
+    ],
+    states: [
+      { character: 'rider-one', outfit: 'street', expression: 'neutral', base: 'rider-one-street', face: null, at: null, approvedSha256: null },
+      { character: 'rider-one', outfit: 'street', expression: 'happy', base: 'rider-one-street', face: 'rider-one-happy', at: { x: 18, y: 20 }, approvedSha256: C },
+      { character: 'rider-one', outfit: 'street', expression: 'sad', base: 'rider-one-street', face: 'rider-one-sad', at: { x: 18, y: 20 }, approvedSha256: C },
+      { character: 'rider-one', outfit: 'street', expression: 'odd', base: 'rider-one-street', face: 'rider-one-happy', at: null, approvedSha256: C },
+    ],
+    ...extra,
+  })
+  const riderOne = (name: string) => (name === 'Rider One' ? 9001 : null)
+
+  it('gives the games the recipe: each piece at its pack path, tied to her character, and every state that holds', async () => {
+    const r = await portraitRecipe(store(new Map([['universes/sky-city/portraits/index.json', recipe('sky-city')]])), 'sky-city', riderOne)
+    expect(r).toMatchObject({ universe: 'sky-city', revision: 1, approvedOn: '2026-01-02', size: { width: 60, height: 80 }, faceSize: { width: 24, height: 24 }, blend: 'Invented blend words.', outfits: ['street'], expressions: ['neutral', 'happy'] })
+    expect(r!.characters).toEqual([{ id: 'rider-one', name: 'Rider One', characterId: 9001 }])
+    expect(r!.bases).toEqual([{ kind: 'crop', id: 'rider-one-street', character: 'Rider One', characterId: 9001, outfit: 'street', expression: null, path: `universes/sky-city/portraits/bases/rider-one-street.${A.slice(0, 16)}.png`, bytes: 900, sha256: A, width: 60, height: 80 }])
+    // The sad face's name doesn't carry its own hash, and the lost face names nobody: both are dropped, with their states.
+    expect(r!.faces.map((f) => f.id)).toEqual(['rider-one-happy'])
+    expect(r!.states).toEqual([
+      { character: 'rider-one', outfit: 'street', expression: 'neutral', base: 'rider-one-street', face: null, at: null },
+      { character: 'rider-one', outfit: 'street', expression: 'happy', base: 'rider-one-street', face: 'rider-one-happy', at: { x: 18, y: 20 } },
+    ])
+  })
+
+  it('has no recipe for a universe without one, another universe’s, a damaged one, or a bad name', async () => {
+    const s = store(new Map([['universes/copied/portraits/index.json', recipe('sky-city')], ['universes/broken/portraits/index.json', new TextEncoder().encode('{ no')]]))
+    for (const u of ['sky-city', 'copied', 'broken', '../ranker', 'Sky']) expect(await portraitRecipe(s, u, riderOne)).toBeNull()
+  })
+
+  it('lists a universe’s pieces beside its looks, and a universe that has only portraits', async () => {
+    const s = store(new Map([
+      ['universes/sky-city/portraits/index.json', recipe('sky-city')],
+      ['universes/old-road/index.json', json({ kind: 'universe-art', universe: 'old-road', title: 'Old Road', looks: [] })],
+    ]))
+    const all = await universes(s, riderOne)
+    expect(all.map((u) => [u.id, u.title, u.looks.length, u.portraits?.states ?? null])).toEqual([['sky-city', 'Sky City', 0, 2]])
+    expect(all[0]!.portraits).toMatchObject({ approvedOn: '2026-01-02', publishedAt: '2026-01-03T10:00:00.000Z' })
+    expect(all[0]!.portraits!.pieces.map((p) => [p.kind, p.id, p.characterId])).toEqual([['crop', 'rider-one-street', 9001], ['face', 'rider-one-happy', 9001]])
+  })
+
+  // P180: her profile pictures beside the pieces, from their own index.
+  const profiles = (universe: string) => json({
+    schemaVersion: 1, kind: 'universe-profiles', universe, size: 192, release: 'abcdef012345', publishedAt: '2026-01-04T10:00:00.000Z',
+    characters: [{ id: 'rider-one', name: 'Rider One' }],
+    profiles: [
+      { id: 'rider-one-street', character: 'rider-one', outfit: 'street', path: `profiles/rider-one-street.${A.slice(0, 16)}.webp`, bytes: 9000, sha256: A, width: 192, height: 192, crop: { left: 1, top: 2, size: 40 } },
+      { id: 'rider-one-png', character: 'rider-one', outfit: 'png', path: `profiles/rider-one-png.${B.slice(0, 16)}.png`, bytes: 9000, sha256: B, width: 192, height: 192 },
+      { id: 'nobody-street', character: 'nobody', outfit: 'street', path: `profiles/nobody-street.${C.slice(0, 16)}.webp`, bytes: 9000, sha256: C, width: 192, height: 192 },
+    ],
+  })
+  it('retains sister outfit identity on portrait recipes, every piece and profile pictures', async () => {
+    const s = store(new Map([['universes/sky-city/portraits/index.json', recipe('sky-city')], ['universes/sky-city/profiles/index.json', profiles('sky-city')]]))
+    const resolver = () => ({ characterId: 9001, outfitId: 900102 })
+    const r = await portraitRecipe(s, 'sky-city', resolver)
+    expect(r!.characters[0]).toMatchObject({ characterId: 9001, outfitId: 900102 })
+    const world = (await universes(s, resolver))[0]!
+    const pieces = [...world.portraits!.pieces, ...world.profiles!.pieces]
+    expect(pieces.map(p => [p.characterId, p.outfitId])).toEqual([[9001, 900102], [9001, 900102], [9001, 900102]])
+  })
+  it('lists her profile pictures beside the pieces, each a hash-named WebP tied to her character', async () => {
+    const s = store(new Map([['universes/sky-city/portraits/index.json', recipe('sky-city')], ['universes/sky-city/profiles/index.json', profiles('sky-city')]]))
+    const p = await profilePictures(s, 'sky-city', riderOne)
+    expect(p).toMatchObject({ size: 192, release: 'abcdef012345', publishedAt: '2026-01-04T10:00:00.000Z' })
+    expect(p!.pieces).toEqual([{ kind: 'profile', id: 'rider-one-street', character: 'Rider One', characterId: 9001, outfit: 'street', expression: null, path: `universes/sky-city/profiles/rider-one-street.${A.slice(0, 16)}.webp`, bytes: 9000, sha256: A, width: 192, height: 192 }])
+    expect((await universes(s, riderOne))[0]!.profiles!.pieces.map((x) => x.id)).toEqual(['rider-one-street'])
+    expect(await profilePictures(store(new Map([['universes/sky-city/profiles/index.json', profiles('other')]])), 'sky-city', riderOne)).toBeNull()
+    expect((await universes(store(new Map([['universes/sky-city/portraits/index.json', recipe('sky-city')]])), riderOne))[0]!.profiles).toBeNull()
+  })
+  it('includes a universe with only profile pictures when listing catalog files', async () => {
+    const s = store(new Map([['universes/sky-city/profiles/index.json', profiles('sky-city')]]))
+    const all = await universes(s, riderOne)
+    expect(all.map(world => world.id)).toEqual(['sky-city'])
+    expect(all[0]!.looks).toEqual([])
+    expect(all[0]!.profiles!.pieces).toHaveLength(1)
+  })
+})
