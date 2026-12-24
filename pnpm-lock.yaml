@@ -4,6 +4,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+overrides:
+  '@luismlorenzana/uma-work': '-'
+
 importers:
 
   .:
@@ -74,7 +77,7 @@ importers:
         version: 1.12.0
       '@luismlorenzana/uma-kit':
         specifier: 0.20.1
-        version: 0.20.1(@luismlorenzana/uma-data@1.12.0)(@luismlorenzana/uma-work@0.1.0)(firebase@12.19.0)(motion@12.43.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(phaser@4.2.1)(react-dom@19.3.1(react@19.3.1))(react-router@7.18.8(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
+        version: 0.20.1(@luismlorenzana/uma-data@1.12.0)(firebase@12.19.0)(motion@12.43.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(phaser@4.2.1)(react-dom@19.3.1(react@19.3.1))(react-router@7.18.8(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
       '@uma-ranker/model':
         specifier: workspace:*
         version: link:../../packages/model
@@ -1513,13 +1516,22 @@ packages:
     resolution: {integrity: sha512-lxIeOA0de1itNWq5SOHQVYsZFlzDrPIEFkyzcYDPn2pOXm84cZE58lf3FRXY3tRqCOhoZojvqqnwb4xapjPNIA==, tarball: https://npm.pkg.github.com/download/@luismlorenzana/uma-kit/0.20.1/5522a818296c9f7505b3c6dcd3427ba27972c3a8}
     peerDependencies:
       '@luismlorenzana/uma-data': ^1.0.0
-      '@luismlorenzana/uma-work': ^0.1.0
+      '@luismlorenzana/uma-work': '*'
       firebase: ^12.19.0
       motion: ^12.43.0
       phaser: 4.2.1
       react: ^19.3.0
       react-dom: ^19.3.0
       react-router: ^7.18.3
+    peerDependenciesMeta:
+      '@luismlorenzana/uma-data':
+        optional: true
+      '@luismlorenzana/uma-work':
+        optional: true
+      firebase:
+        optional: true
+      phaser:
+        optional: true
 
   '@luismlorenzana/uma-server@0.3.1':
     resolution: {integrity: sha512-PSWkf9RBvHHJgBLVguPh4IA0hl9OfY7rLwUZp4YSOCMGrMUYAg0uPhcrlNxj0EMN7P3X/E5/H0uIg8GbIdmYJw==, tarball: https://npm.pkg.github.com/download/@luismlorenzana/uma-server/0.3.1/f5e4a94fc88349299ebb0067146bfb2f55d19e59}
@@ -1530,10 +1542,9 @@ packages:
       '@nestjs/core': ^11.2.4
       firebase-admin: ^13.10.0
       rxjs: ^7.8.2
-
-  '@luismlorenzana/uma-work@0.1.0':
-    resolution: {integrity: sha512-Xma63ehhlKM3mkRVJ118MX90iOXhHxnZPpCYWnVRsuOn0hC5p2UkdLzeI6RR0RZMeVnAqNOypoqVRtYP3VwvvQ==, tarball: https://npm.pkg.github.com/download/@luismlorenzana/uma-work/0.1.0/e31be269e4b6a9191ce9a8d32fe33f7fbf2b8c0c}
-    engines: {node: '>=20'}
+    peerDependenciesMeta:
+      '@google-cloud/storage':
+        optional: true
 
   '@lukeed/csprng@1.1.0':
     resolution: {integrity: sha512-Z7C/xXCiGWsg0KuKsHTKJxbWhpI3Vs5GwLfOean7MGyVFGqdRgBbAjOCh6u4bbjPc/8MJ2pZmK/0DLdCbivLDA==}
@@ -5991,26 +6002,25 @@ snapshots:
 
   '@luismlorenzana/uma-data@1.12.0': {}
 
-  '@luismlorenzana/uma-kit@0.20.1(@luismlorenzana/uma-data@1.12.0)(@luismlorenzana/uma-work@0.1.0)(firebase@12.19.0)(motion@12.43.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(phaser@4.2.1)(react-dom@19.3.1(react@19.3.1))(react-router@7.18.8(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)':
+  '@luismlorenzana/uma-kit@0.20.1(@luismlorenzana/uma-data@1.12.0)(firebase@12.19.0)(motion@12.43.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(phaser@4.2.1)(react-dom@19.3.1(react@19.3.1))(react-router@7.18.8(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@luismlorenzana/uma-data': 1.12.0
-      '@luismlorenzana/uma-work': 0.1.0
-      firebase: 12.19.0
       motion: 12.43.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      phaser: 4.2.1
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
       react-router: 7.18.8(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+    optionalDependencies:
+      '@luismlorenzana/uma-data': 1.12.0
+      firebase: 12.19.0
+      phaser: 4.2.1
 
   '@luismlorenzana/uma-server@0.3.1(@google-cloud/storage@7.22.0)(@nestjs/common@11.2.15(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)(firebase-admin@13.10.0(@firebase/app-compat@0.5.18)(@firebase/app@0.16.2))(rxjs@7.8.2)':
     dependencies:
-      '@google-cloud/storage': 7.22.0
       '@nestjs/common': 11.2.15(reflect-metadata@0.2.2)(rxjs@7.8.2)
       '@nestjs/core': 11.2.15(@nestjs/common@11.2.15(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/platform-express@11.2.15)(reflect-metadata@0.2.2)(rxjs@7.8.2)
       firebase-admin: 13.10.0(@firebase/app-compat@0.5.18)(@firebase/app@0.16.2)
       rxjs: 7.8.2
-
-  '@luismlorenzana/uma-work@0.1.0': {}
+    optionalDependencies:
+      '@google-cloud/storage': 7.22.0
 
   '@lukeed/csprng@1.1.0': {}
 
@@ -7200,7 +7210,8 @@ snapshots:
 
   event-target-shim@5.0.1: {}
 
-  eventemitter3@5.0.4: {}
+  eventemitter3@5.0.4:
+    optional: true
 
   events@3.3.0: {}
 
@@ -8191,6 +8202,7 @@ snapshots:
   phaser@4.2.1:
     dependencies:
       eventemitter3: 5.0.4
+    optional: true
 
   picocolors@1.1.1: {}
 
